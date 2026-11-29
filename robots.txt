@@ -3,4 +3,4 @@ Allow: /
 Disallow: /404.html
 Disallow: /-5/
 
-Sitemap: https://copernicus-it.solutions/sitemap.xml
+Sitemap: https://www.copernicus-it.solutions/sitemap.xml

@@ -1,27 +1,30 @@
 /* Copernicus IT Solutions — minimal vanilla JS
-   0. Homepage video play button
+   0. Video play buttons (homepage hero, case studies)
    1. Mobile navigation toggle and "Solutions" submenu, homepage mission cards
-   2. Contact page: two ways to start (call / inquiry), topic carried over from ?topic=, meeting details per topic,
+      Shared form helpers and GA4 events (data-track CTA clicks, generate_lead on a delivered inquiry)
+   2. Short inquiry forms on service pages (form[data-inquiry-form])
+   3. Contact page: two ways to start (call / inquiry), topic carried over from ?topic=, meeting details per topic,
       optional Calendly scheduling, time-zone detection, validation, then POST to the form service, or fall back
       to a pre-filled mailto: link when the endpoint is still the placeholder (or the POST fails).        */
 (function () {
   "use strict";
 
-  /* 0. Homepage video: show a clean poster with one play button; native controls appear once it plays.
-        Without JS the <video> keeps its native controls. */
-  var heroVideo = document.querySelector(".hero-video video");
-  var heroPlay = document.querySelector(".hero-video-play");
-  if (heroVideo && heroPlay) {
-    heroVideo.controls = false;
-    heroPlay.hidden = false;
-    heroPlay.addEventListener("click", function () {
-      heroPlay.hidden = true;
-      heroVideo.controls = true;
-      var started = heroVideo.play();
+  /* 0. Videos (homepage hero, case studies): show a clean poster with one play button; native controls
+        appear once it plays. Without JS each <video> keeps its native controls. */
+  Array.prototype.forEach.call(document.querySelectorAll(".hero-video, .video-player"), function (fig) {
+    var video = fig.querySelector("video");
+    var play = fig.querySelector(".hero-video-play, .video-play");
+    if (!video || !play) { return; }
+    video.controls = false;
+    play.hidden = false;
+    play.addEventListener("click", function () {
+      play.hidden = true;
+      video.controls = true;
+      var started = video.play();
       if (started && started.catch) { started.catch(function () {}); }
-      heroVideo.focus();
+      video.focus();
     });
-  }
+  });
 
   /* 1. Mobile navigation ------------------------------------------------- */
   var toggle = document.querySelector(".nav-toggle");
@@ -89,7 +92,123 @@
     selectMission(missions[0], false);
   }
 
-  /* 2. Contact page ----------------------------------------------------- */
+  /* Shared form helpers: analytics events, inline validation, mailto fallback ------------- */
+  var MAILTO_ADDRESS = "info@copernicus-it.solutions";
+  function each(selector, fn) { Array.prototype.forEach.call(document.querySelectorAll(selector), fn); }
+  // GA4 events through the gtag snippet in each page head; silently skipped if analytics is blocked.
+  function track(name, params) {
+    if (typeof window.gtag === "function") { window.gtag("event", name, params || {}); }
+  }
+  // CTA links marked data-track="cta_id" send a cta_click event.
+  each("[data-track]", function (el) {
+    el.addEventListener("click", function () {
+      track("cta_click", { cta_id: el.getAttribute("data-track"), cta_text: el.textContent.trim(), page_path: window.location.pathname });
+    });
+  });
+  var tz = "";
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (err) { tz = ""; }
+
+  function fieldError(el) {
+    if (el.validity.valueMissing) { return "Please fill in this field."; }
+    if (el.validity.typeMismatch) { return "Please enter a valid email address."; }
+    if (el.validity.tooShort) { return "Please add a little more detail (at least " + el.getAttribute("minlength") + " characters)."; }
+    return "";
+  }
+  function setError(el, text) {
+    var id = el.id + "-error";
+    var msg = document.getElementById(id);
+    if (text) {
+      if (!msg) {
+        msg = document.createElement("p");
+        msg.id = id;
+        msg.className = "field-error";
+        el.parentNode.appendChild(msg);
+      }
+      msg.textContent = text;
+      el.setAttribute("aria-invalid", "true");
+      el.setAttribute("aria-describedby", id);
+    } else {
+      if (msg) { msg.parentNode.removeChild(msg); }
+      el.removeAttribute("aria-invalid");
+      el.removeAttribute("aria-describedby");
+    }
+  }
+  // Inline messages next to each field, focus on the first problem.
+  function validateFields(container) {
+    var first = null;
+    Array.prototype.forEach.call(container.querySelectorAll("input, select, textarea"), function (el) {
+      if (el.type === "hidden" || el.name === "_gotcha") { return; }
+      var text = el.willValidate ? fieldError(el) : "";
+      // minlength is not enforced by browsers on untouched values, so check it here too.
+      var min = parseInt(el.getAttribute("minlength") || "0", 10);
+      if (!text && min && el.value.trim() && el.value.trim().length < min) { text = "Please add a little more detail (at least " + min + " characters)."; }
+      setError(el, text);
+      if (text && !first) { first = el; }
+    });
+    if (first) { first.focus(); }
+    return !first;
+  }
+  function liveRevalidate(f) {
+    f.addEventListener("input", function (e) { if (e.target.getAttribute("aria-invalid") === "true") { setError(e.target, fieldError(e.target)); } });
+  }
+  function endpointReady(f) {
+    var action = f.getAttribute("action") || "";
+    return action.indexOf("REPLACE_WITH_FORM_ID") === -1 && typeof window.fetch === "function";
+  }
+  var FALLBACK_TEXT = "Your message has not been sent yet. Send it from the email draft that opens, or email " +
+    MAILTO_ADDRESS + " directly.";
+
+  /* 2. Short inquiry forms on service pages (form[data-inquiry-form]): same delivery as the contact page.
+        The service is carried in a hidden "topic" field so inquiries can be identified by page. */
+  each("form[data-inquiry-form]", function (f) {
+    var btn = f.querySelector('button[type="submit"]');
+    var st = f.querySelector(".form-status");
+    function val(n) { var el = f.elements[n]; return el ? String(el.value).trim() : ""; }
+    function say(text, kind) {
+      if (!st) { return; }
+      st.textContent = text;
+      st.className = "form-status is-" + kind;
+      st.hidden = false;
+      st.focus();
+    }
+    function fillTz() { if (tz && f.elements.timezone) { f.elements.timezone.value = tz; } }
+    var meta = { form_id: f.id, topic: val("topic"), page_path: window.location.pathname };
+    var SUCCESS = "Thank you — we will reply within one business day.";
+    function fallback() {
+      var subject = "Inquiry" + (val("topic") ? " (" + val("topic") + ")" : "") + " from " + val("company");
+      var lines = [val("name"), val("email"), val("company")];
+      if (val("timezone")) { lines.push("Time zone: " + val("timezone")); }
+      if (val("source_page")) { lines.push("Page: " + val("source_page")); }
+      track("inquiry_email_fallback", meta);
+      window.location.href = "mailto:" + MAILTO_ADDRESS + "?subject=" + encodeURIComponent(subject) +
+        "&body=" + encodeURIComponent(lines.join("\n") + "\n\n" + val("message"));
+      say(FALLBACK_TEXT, "error");
+    }
+    fillTz();
+    liveRevalidate(f);
+    f.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (val("_gotcha")) { say(SUCCESS, "success"); return; }
+      if (!validateFields(f)) { return; }
+      if (!endpointReady(f)) { fallback(); return; }
+      if (btn) { btn.disabled = true; }
+      fetch(f.getAttribute("action"), { method: "POST", body: new FormData(f), headers: { "Accept": "application/json" } })
+        .then(function (res) {
+          if (res.ok) {
+            f.reset();
+            fillTz();
+            track("generate_lead", meta);
+            say(SUCCESS, "success");
+          } else {
+            fallback();
+          }
+        })
+        .catch(function () { fallback(); })
+        .then(function () { if (btn) { btn.disabled = false; } });
+    });
+  });
+
+  /* 3. Contact page ----------------------------------------------------- */
   var form = document.getElementById("contact-form");
   if (!form) { return; }
 
@@ -141,6 +260,12 @@
       next: "A short written note within a few days: delivery scope, technical approach, milestones, and estimated budget range.",
       prompt: "What needs to be built, integrated, modernized, or migrated, and what must be true before it goes into production?"
     },
+    "application-team": {
+      name: "30-minute introductory call",
+      outcome: "An initial discussion of the process or feature you want to improve, and the tools it touches.",
+      next: "A recommended start: a $2,500 Technology Roadmap or a First Feature Pilot from $7,500, fixed after scoping.",
+      prompt: "What's one process or feature you'd like to improve, and which tools does it touch today?"
+    },
     "travel": {
       name: "30-minute introductory call",
       outcome: DEFAULT_TOPIC.outcome,
@@ -155,16 +280,12 @@
   var panel = document.getElementById("form-panel");
   var status = document.getElementById("form-status");
   var submitBtn = form.querySelector('button[type="submit"]');
-  var MAILTO_ADDRESS = "info@copernicus-it.solutions";
   var currentTopic = DEFAULT_TOPIC;
 
-  function each(selector, fn) { Array.prototype.forEach.call(document.querySelectorAll(selector), fn); }
   function value(name) { var el = form.elements[name]; return el ? String(el.value).trim() : ""; }
   function mode() { var m = form.querySelector('input[name="request_type"]:checked'); return m && m.value === "Inquiry" ? "inquiry" : "call"; }
 
   // Time zone: shown to the visitor and sent with the request so we propose times that suit them.
-  var tz = "";
-  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (err) { tz = ""; }
   if (tz) {
     form.elements.timezone.value = tz;
     var tzLabel = " (" + tz.replace(/_/g, " ") + ")";
@@ -261,46 +382,8 @@
   applyMode();
 
   // Validation: inline messages next to each field, focus on the first problem.
-  function fieldError(el) {
-    if (el.validity.valueMissing) { return "Please fill in this field."; }
-    if (el.validity.typeMismatch) { return "Please enter a valid email address."; }
-    if (el.validity.tooShort) { return "Please add a little more detail (at least " + el.getAttribute("minlength") + " characters)."; }
-    return "";
-  }
-  function setError(el, text) {
-    var id = el.id + "-error";
-    var msg = document.getElementById(id);
-    if (text) {
-      if (!msg) {
-        msg = document.createElement("p");
-        msg.id = id;
-        msg.className = "field-error";
-        el.parentNode.appendChild(msg);
-      }
-      msg.textContent = text;
-      el.setAttribute("aria-invalid", "true");
-      el.setAttribute("aria-describedby", id);
-    } else {
-      if (msg) { msg.parentNode.removeChild(msg); }
-      el.removeAttribute("aria-invalid");
-      el.removeAttribute("aria-describedby");
-    }
-  }
-  function validate() {
-    var first = null;
-    Array.prototype.forEach.call(panel.querySelectorAll("input, select, textarea"), function (el) {
-      if (el.type === "hidden" || el.name === "_gotcha") { return; }
-      var text = el.willValidate ? fieldError(el) : "";
-      // minlength is not enforced by browsers on untouched values, so check it here too.
-      var min = parseInt(el.getAttribute("minlength") || "0", 10);
-      if (!text && min && el.value.trim() && el.value.trim().length < min) { text = "Please add a little more detail (at least " + min + " characters)."; }
-      setError(el, text);
-      if (text && !first) { first = el; }
-    });
-    if (first) { first.focus(); }
-    return !first;
-  }
-  form.addEventListener("input", function (e) { if (e.target.getAttribute("aria-invalid") === "true") { setError(e.target, fieldError(e.target)); } });
+  function validate() { return validateFields(panel); }
+  liveRevalidate(form);
 
   function successText() {
     return mode() === "call"
@@ -330,8 +413,7 @@
 
   function fallbackToMailto() {
     window.location.href = mailtoLink();
-    showStatus("Your message has not been sent yet. Send it from the email draft that opens, or email " +
-      MAILTO_ADDRESS + " directly.", "error");
+    showStatus(FALLBACK_TEXT, "error");
   }
 
   form.addEventListener("submit", function (e) {
@@ -342,7 +424,7 @@
     updateSubject();
 
     var action = form.getAttribute("action") || "";
-    if (action.indexOf("REPLACE_WITH_FORM_ID") !== -1 || typeof window.fetch !== "function") {
+    if (!endpointReady(form)) {
       // No form endpoint configured yet: degrade to a pre-filled mailto: link.
       fallbackToMailto();
       return;
@@ -353,6 +435,7 @@
       .then(function (res) {
         if (res.ok) {
           var kind = mode();
+          track("generate_lead", { form_id: form.id, topic: value("topic") || "Not specified", request_type: kind, page_path: window.location.pathname });
           form.reset();
           form.querySelector('input[name="request_type"][value="' + (kind === "call" ? "Call request" : "Inquiry") + '"]').checked = true;
           if (tz) { form.elements.timezone.value = tz; }

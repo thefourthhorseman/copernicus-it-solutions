@@ -1,6 +1,6 @@
 # Copernicus IT Solutions — website
 
-Static site for **https://copernicus-it.solutions** (GitHub Pages, custom domain).
+Static site for **https://www.copernicus-it.solutions** (GitHub Pages, custom domain).
 Pure HTML/CSS with two small vanilla-JS behaviours (mobile nav, contact form). No build step, no framework, no dependencies.
 
 ## Structure
@@ -15,8 +15,9 @@ solutions/legacy-system-modernization/index.html     Legacy System Modernization
 solutions/ai-business-process-automation/index.html  AI Business Process Automation Assessment
 solutions/enterprise-architecture-technology-strategy/index.html  Enterprise Architecture & Technology Strategy
 solutions/engineering-transformation-delivery/index.html         Engineering & Transformation Delivery
+solutions/virtual-application-team/index.html Copernicus Virtual Application Team (nav: Application Development & Automation): pilot, packages, short inquiry form (form[data-inquiry-form])
 about/index.html
-contact/index.html          Form + direct contacts (?topic=legacy-modernization | process-automation | opportunity-review pre-labels a 30-minute review request; architecture-strategy, engineering, leadership, and travel are also supported)
+contact/index.html          Form + direct contacts (?topic=legacy-modernization | process-automation | opportunity-review pre-labels a 30-minute review request; architecture-strategy, engineering, leadership, travel, and application-team are also supported)
 404.html                    GitHub Pages not-found page (noindex)
 -5/index.html               Meta-refresh redirect of the old GoDaddy /-5 URL to /advisory/ (noindex, canonical → /advisory/)
 assets/css/site.css         The one stylesheet
@@ -72,13 +73,11 @@ Remove the old GoDaddy Website Builder A/CNAME records first. GitHub then redire
 - Run Google's Rich Results Test on `/` and `/about/`.
 - Use LinkedIn Post Inspector on each URL to refresh the old share previews.
 
-## Contact form — set the Formspree ID
+## Inquiry forms — Formspree
 
-The form in `contact/index.html` posts to `https://formspree.io/f/REPLACE_WITH_FORM_ID`.
-
-1. Create a free form at https://formspree.io (recipient `info@copernicus-it.solutions`), copy the form ID (looks like `xabcdefg`).
-2. In `contact/index.html`, replace `REPLACE_WITH_FORM_ID` in the `<form action="...">` attribute (there is a comment right above it).
-3. Nothing else changes. `assets/js/site.js` looks at the action at submit time:
+Both inquiry forms (`contact/index.html` and the short form on `solutions/virtual-application-team/index.html`) post to
+`https://formspree.io/f/mbgoewro`. To change service or form, update the `action` attribute on both.
+`assets/js/site.js` looks at the action at submit time:
    - placeholder still present → it opens a pre-filled `mailto:` link to `info@copernicus-it.solutions` instead;
    - real ID → it POSTs via `fetch` and shows the inline success message; if the POST fails it falls back to the `mailto:` link;
    - JavaScript disabled → the browser submits the plain POST to Formspree.
