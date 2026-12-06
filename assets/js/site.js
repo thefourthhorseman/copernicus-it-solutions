@@ -9,6 +9,19 @@
 (function () {
   "use strict";
 
+  /* Holiday string lights under the header, Dec 1 to Jan 6 (local time). ?lights=on previews, ?lights=off hides. */
+  (function () {
+    var q = /[?&]lights=(on|off)/.exec(location.search);
+    var d = new Date(), m = d.getMonth(), day = d.getDate();
+    var inSeason = m === 11 || (m === 0 && day <= 6);
+    if (q ? q[1] === "on" : inSeason) {
+      var s = document.createElement("script");
+      s.src = "/assets/js/festive-lights.js?v=20261206-lights";
+      s.defer = true;
+      document.head.appendChild(s);
+    }
+  })();
+
   /* 0. Videos (homepage hero, case studies): show a clean poster with one play button; native controls
         appear once it plays. Without JS each <video> keeps its native controls. */
   Array.prototype.forEach.call(document.querySelectorAll(".hero-video, .video-player"), function (fig) {

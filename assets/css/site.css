@@ -120,6 +120,9 @@ strong { font-weight: 600; }
   background: rgba(11, 16, 32, 0.92); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid rgba(255,255,255,0.08); color: #fff;
 }
+/* Holiday string lights (assets/js/festive-lights.js, Dec 1 to Jan 6 only) */
+.festive-lights { position: absolute; left: 0; top: 100%; margin-top: -1px; pointer-events: none; display: block; }
+.site-header:has(.nav-main.is-open) .festive-lights { display: none; }
 .header-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 72px; }
 .brand { display: inline-flex; align-items: center; gap: 0.6rem; text-decoration: none; color: #fff; }
 .brand img { width: auto; height: 44px; }
