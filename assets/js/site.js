@@ -185,16 +185,24 @@
       st.focus();
     }
     function fillTz() { if (tz && f.elements.timezone) { f.elements.timezone.value = tz; } }
-    var meta = { form_id: f.id, topic: val("topic"), page_path: window.location.pathname };
+    function meta() {
+      var m = { form_id: f.id, topic: val("topic"), page_path: window.location.pathname };
+      if (val("interest")) { m.interest = val("interest"); }
+      if (val("lead_source")) { m.lead_source = val("lead_source"); }
+      return m;
+    }
     var SUCCESS = "Thank you — we will reply within one business day.";
     function fallback() {
       var subject = "Inquiry" + (val("topic") ? " (" + val("topic") + ")" : "") + " from " + val("company");
       var lines = [val("name"), val("email"), val("company")];
       if (val("timezone")) { lines.push("Time zone: " + val("timezone")); }
       if (val("source_page")) { lines.push("Page: " + val("source_page")); }
-      track("inquiry_email_fallback", meta);
+      if (val("interest")) { lines.push("Interested in: " + val("interest")); }
+      var calcField = f.elements.calculator_estimate;
+      var calcText = calcField && !calcField.disabled ? String(calcField.value).trim() : "";
+      track("inquiry_email_fallback", meta());
       window.location.href = "mailto:" + MAILTO_ADDRESS + "?subject=" + encodeURIComponent(subject) +
-        "&body=" + encodeURIComponent(lines.join("\n") + "\n\n" + val("message"));
+        "&body=" + encodeURIComponent(lines.join("\n") + "\n\n" + val("message") + (calcText ? "\n\nCalculator estimate:\n" + calcText : ""));
       say(FALLBACK_TEXT, "error");
     }
     fillTz();
@@ -208,9 +216,10 @@
       fetch(f.getAttribute("action"), { method: "POST", body: new FormData(f), headers: { "Accept": "application/json" } })
         .then(function (res) {
           if (res.ok) {
+            var sent = meta();
             f.reset();
             fillTz();
-            track("generate_lead", meta);
+            track("generate_lead", sent);
             say(SUCCESS, "success");
           } else {
             fallback();
@@ -248,6 +257,12 @@
       outcome: "An initial discussion of technology risks, business opportunities, and appropriate next steps.",
       next: "A fixed-price Legacy System Modernization Assessment: about 2 weeks, from $12,500, scope and price agreed before we start.",
       prompt: "Which system is holding you back, what does it run, and what is at stake if it fails or cannot change?"
+    },
+    "ai-transformation": {
+      name: "30-minute AI Transformation Consultation",
+      outcome: "An initial discussion of your business objectives, where AI could change how your operations run, and the controls you need.",
+      next: "A recommended starting point, such as an AI Readiness Assessment, with scope and price agreed before we start.",
+      prompt: "Which business outcomes matter most, and where do people spend the most time monitoring, coordinating, or reporting today?"
     },
     "process-automation": {
       name: "30-minute Automation Opportunity Review",
@@ -328,6 +343,11 @@
     var kind = mode() === "call" ? "Call request" : "Inquiry";
     form.elements._subject.value = kind + (label ? " (" + label + ")" : "") + " — copernicus-it.solutions";
   }
+
+  // Where an AI-native inquiry came from (?source=homepage|service-page|insights), for lead attribution.
+  var SOURCES = { "homepage": "Homepage AI transformation section", "service-page": "AI-native service page", "insights": "Knowledge center article" };
+  var sourceKey = (window.location.search.match(/[?&]source=([a-z-]+)/) || [])[1];
+  if (form.elements.lead_source && sourceKey && SOURCES.hasOwnProperty(sourceKey)) { form.elements.lead_source.value = SOURCES[sourceKey]; }
 
   // Carry the topic over from the page the visitor came from: /contact/?topic=legacy-modernization
   var topicKey = (window.location.search.match(/[?&]topic=([a-z-]+)/) || [])[1];
@@ -448,7 +468,7 @@
       .then(function (res) {
         if (res.ok) {
           var kind = mode();
-          track("generate_lead", { form_id: form.id, topic: value("topic") || "Not specified", request_type: kind, page_path: window.location.pathname });
+          track("generate_lead", { form_id: form.id, topic: value("topic") || "Not specified", request_type: kind, lead_source: value("lead_source") || "Contact page", page_path: window.location.pathname });
           form.reset();
           form.querySelector('input[name="request_type"][value="' + (kind === "call" ? "Call request" : "Inquiry") + '"]').checked = true;
           if (tz) { form.elements.timezone.value = tz; }
