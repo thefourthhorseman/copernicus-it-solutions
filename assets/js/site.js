@@ -2,7 +2,8 @@
    0. Video play buttons (homepage hero, case studies)
    1. Mobile navigation toggle and "Solutions" submenu, homepage mission cards
       Shared form helpers and GA4 events (data-track CTA clicks, generate_lead on a delivered inquiry)
-   2. Short inquiry forms on service pages (form[data-inquiry-form])
+   2. Short inquiry forms on service pages (form[data-inquiry-form]); optional data-success message, an
+      "inquiry:success" DOM event once the form service confirms delivery, and campaign (UTM) fields
    3. Contact page: two ways to start (call / inquiry), topic carried over from ?topic=, meeting details per topic,
       optional Calendly scheduling, time-zone detection, validation, then POST to the form service, or fall back
       to a pre-filled mailto: link when the endpoint is still the placeholder (or the POST fails).        */
@@ -118,11 +119,42 @@
       track("cta_click", { cta_id: el.getAttribute("data-track"), cta_text: el.textContent.trim(), page_path: window.location.pathname });
     });
   });
+  // Links marked data-event="event_name" (and data-cta-id) send that named event, e.g. ai_assessment_cta_click.
+  each("[data-event]", function (el) {
+    el.addEventListener("click", function () {
+      track(el.getAttribute("data-event"), { cta_id: el.getAttribute("data-cta-id") || "", cta_text: el.textContent.replace(/\s+/g, " ").trim(), page_path: window.location.pathname });
+    });
+  });
+
+  // Campaign attribution: remember utm_* parameters for the visit (sessionStorage), so a visitor who lands from an
+  // ad and browses before submitting still carries them. Forms opt in with hidden inputs named utm_source etc.
+  var UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"];
+  var campaign = {};
+  try {
+    campaign = JSON.parse(window.sessionStorage.getItem("cits_campaign") || "{}") || {};
+    var params = new URLSearchParams(window.location.search);
+    var fresh = UTM_KEYS.some(function (k) { return params.get(k); });
+    if (fresh) {
+      campaign = {};
+      UTM_KEYS.forEach(function (k) { if (params.get(k)) { campaign[k] = params.get(k).slice(0, 200); } });
+    }
+    if (fresh || !campaign.landing_page) {
+      campaign.landing_page = window.location.pathname + window.location.search;
+      campaign.referrer = document.referrer ? document.referrer.slice(0, 300) : "";
+    }
+    window.sessionStorage.setItem("cits_campaign", JSON.stringify(campaign));
+  } catch (err) { /* storage or URLSearchParams unavailable: forms are sent without campaign fields */ }
+  function fillCampaign(f) {
+    Object.keys(campaign).forEach(function (k) {
+      var el = f.elements[k];
+      if (el && el.type === "hidden") { el.value = campaign[k]; }
+    });
+  }
   var tz = "";
   try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (err) { tz = ""; }
 
   function fieldError(el) {
-    if (el.validity.valueMissing) { return "Please fill in this field."; }
+    if (el.validity.valueMissing) { return el.tagName === "SELECT" ? "Please choose an option." : "Please fill in this field."; }
     if (el.validity.typeMismatch) { return "Please enter a valid email address."; }
     if (el.validity.tooShort) { return "Please add a little more detail (at least " + el.getAttribute("minlength") + " characters)."; }
     return "";
@@ -191,10 +223,13 @@
       if (val("lead_source")) { m.lead_source = val("lead_source"); }
       return m;
     }
-    var SUCCESS = "Thank you — we will reply within one business day.";
+    var SUCCESS = f.getAttribute("data-success") || "Thank you — we will reply within one business day.";
     function fallback() {
       var subject = "Inquiry" + (val("topic") ? " (" + val("topic") + ")" : "") + " from " + val("company");
       var lines = [val("name"), val("email"), val("company")];
+      if (val("phone")) { lines.push("Phone: " + val("phone")); }
+      if (val("employees")) { lines.push("Employees: " + val("employees")); }
+      if (val("objective")) { lines.push("Primary objective: " + val("objective")); }
       if (val("timezone")) { lines.push("Time zone: " + val("timezone")); }
       if (val("source_page")) { lines.push("Page: " + val("source_page")); }
       if (val("interest")) { lines.push("Interested in: " + val("interest")); }
@@ -206,6 +241,7 @@
       say(FALLBACK_TEXT, "error");
     }
     fillTz();
+    fillCampaign(f);
     liveRevalidate(f);
     f.addEventListener("submit", function (e) {
       e.preventDefault();
@@ -219,7 +255,13 @@
             var sent = meta();
             f.reset();
             fillTz();
+            fillCampaign(f);
             track("generate_lead", sent);
+            // Page scripts listen for this to record conversions only after the form service accepted the data.
+            var ev;
+            try { ev = new CustomEvent("inquiry:success", { bubbles: true, detail: sent }); }
+            catch (err) { ev = document.createEvent("CustomEvent"); ev.initCustomEvent("inquiry:success", true, false, sent); }
+            f.dispatchEvent(ev);
             say(SUCCESS, "success");
           } else {
             fallback();
@@ -246,6 +288,18 @@
     prompt: "What are you trying to deliver, and what is in the way?"
   };
   var TOPICS = {
+    "ai-assessment": {
+      name: "Free 30-minute AI consultation",
+      outcome: "An initial conversation about your business, your priorities, and whether the AI Opportunity Assessment is the right first step.",
+      next: "If it fits, the fixed-price AI Opportunity Assessment, with its fee credited toward a qualifying implementation project.",
+      prompt: "Tell us briefly about your business and what you would like to improve. You don't need to know what to automate."
+    },
+    "ai-training": {
+      name: "30-minute AI training consultation",
+      outcome: "An initial discussion of your teams, their roles, and how they use AI today.",
+      next: "A proposal for role-specific AI training, scoped and priced separately.",
+      prompt: "Which teams would you like to train, roughly how many people, and how do they use AI today?"
+    },
     "architecture-strategy": {
       name: "30-minute Architecture & Technology Strategy call",
       outcome: "A first view of your architecture constraints, business priorities, and the decisions needed next.",
@@ -302,6 +356,7 @@
     }
   };
 
+  fillCampaign(form);
   var topicSelect = form.elements.topic;
   var modeInputs = form.querySelectorAll('input[name="request_type"]');
   var scheduler = document.getElementById("scheduler");
@@ -345,7 +400,7 @@
   }
 
   // Where an AI-native inquiry came from (?source=homepage|service-page|insights), for lead attribution.
-  var SOURCES = { "homepage": "Homepage AI transformation section", "service-page": "AI-native service page", "insights": "Knowledge center article" };
+  var SOURCES = { "homepage": "Homepage AI transformation section", "service-page": "AI-native service page", "insights": "Knowledge center article", "assessment-page": "AI Opportunity Assessment page", "homepage-assessment": "Homepage AI assessment section" };
   var sourceKey = (window.location.search.match(/[?&]source=([a-z-]+)/) || [])[1];
   if (form.elements.lead_source && sourceKey && SOURCES.hasOwnProperty(sourceKey)) { form.elements.lead_source.value = SOURCES[sourceKey]; }
 
@@ -369,6 +424,8 @@
     var slot = document.getElementById("calendly-slot");
     var url = CALENDLY_URL + (CALENDLY_URL.indexOf("?") === -1 ? "?" : "&") + "hide_gdpr_banner=1";
     if (value("topic")) { url += "&a1=" + encodeURIComponent("Topic: " + value("topic")); }
+    // Calendly records utm_* parameters on the booking, so ad attribution survives a scheduled call.
+    UTM_KEYS.forEach(function (k) { if (campaign[k]) { url += "&" + k + "=" + encodeURIComponent(campaign[k]); } });
     var widget = document.createElement("div");
     widget.className = "calendly-inline-widget";
     widget.setAttribute("data-url", url);
@@ -472,6 +529,7 @@
           form.reset();
           form.querySelector('input[name="request_type"][value="' + (kind === "call" ? "Call request" : "Inquiry") + '"]').checked = true;
           if (tz) { form.elements.timezone.value = tz; }
+          fillCampaign(form);
           showStatus(kind === "call"
             ? "Thank you — we will propose times in your time zone within one business day."
             : "Thank you — we will reply within one business day.", "success");

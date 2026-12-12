@@ -16,7 +16,7 @@ const TYPES = {
   '.xml': 'application/xml; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8'
 };
 const REDIRECTS = { '/-5': '/advisory/', '/-5/': '/advisory/' };
-const HIDDEN = [/^\/docs(\/|$)/, /^\/server\.js$/, /^\/package\.json$/, /^\/Procfile$/, /^\/README\.md$/, /^\/\.git/];
+const HIDDEN = [/^\/docs(\/|$)/, /^\/scripts(\/|$)/, /^\/config(\/|$)/, /^\/server\.js$/, /^\/package\.json$/, /^\/Procfile$/, /^\/README\.md$/, /^\/\.git/];
 
 function send(res, status, file, extra = {}, range) {
   const ext = path.extname(file).toLowerCase();

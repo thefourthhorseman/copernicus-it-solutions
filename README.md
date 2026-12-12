@@ -15,6 +15,7 @@ solutions/legacy-system-modernization/index.html     Legacy System Modernization
 solutions/ai-business-process-automation/index.html  AI Business Process Automation Assessment
 solutions/enterprise-architecture-technology-strategy/index.html  Enterprise Architecture & Technology Strategy
 solutions/engineering-transformation-delivery/index.html         Engineering & Transformation Delivery
+solutions/ai-opportunity-assessment/index.html AI Opportunity Assessment landing page ($495 offer, LinkedIn campaign target): request form (form#ai-assessment-request), FAQ, generated JSON-LD
 solutions/virtual-application-team/index.html Copernicus Virtual Application Team (nav: Application Development & Automation): pilot, packages, short inquiry form (form[data-inquiry-form])
 about/index.html
 contact/index.html          Form + direct contacts (?topic=legacy-modernization | process-automation | opportunity-review pre-labels a 30-minute review request; architecture-strategy, engineering, leadership, travel, and application-team are also supported)
@@ -72,6 +73,21 @@ Remove the old GoDaddy Website Builder A/CNAME records first. GitHub then redire
 - Google Search Console: verify the apex property (DNS TXT), submit `https://copernicus-it.solutions/sitemap.xml`.
 - Run Google's Rich Results Test on `/` and `/about/`.
 - Use LinkedIn Post Inspector on each URL to refresh the old share previews.
+
+## AI Opportunity Assessment offer terms (single source)
+
+Price, minimum implementation project value and credit window live only in `config/ai-assessment.json`.
+After editing it run `npm run sync-offer`: it rewrites every element marked `data-offer="price|minProject|creditDays"`,
+attributes built from `data-offer-tpl-<attr>="... {price} ..."` templates (meta descriptions, hidden form field), and
+the page's generated JSON-LD (Service, Offer, FAQPage). `npm test` fails if any page is out of sync, and also checks
+internal links, anchors, JSON-LD and the landing page's required content. `config/` and `scripts/` are not served.
+Set `linkedinConversionId` there to fire a LinkedIn Ads conversion on successful assessment requests.
+
+Analytics (GA4 via gtag/dataLayer, so GTM can use them too): `ai_assessment_page_view`, `ai_assessment_cta_click`
+and `ai_consultation_click` (links with `data-event` / `data-cta-id`), `ai_assessment_form_start`, and
+`ai_assessment_form_submit`, sent only after Formspree accepts the submission (site.js fires `inquiry:success`).
+UTM parameters are kept for the visit in sessionStorage and sent with any form that has hidden `utm_*` inputs
+(assessment form and contact form), and added to the Calendly embed URL.
 
 ## Inquiry forms — Formspree
 

@@ -1,0 +1,8 @@
+{
+  "_comment": "Single source for the AI Opportunity Assessment offer terms. After editing, run `npm run sync-offer` to update every page that shows them (elements marked data-offer / data-offer-tpl-*, and the page's generated JSON-LD). `npm test` fails if a page is out of sync.",
+  "price": 495,
+  "currency": "USD",
+  "minimumProjectValue": 5000,
+  "creditWindowDays": 60,
+  "linkedinConversionId": ""
+}
